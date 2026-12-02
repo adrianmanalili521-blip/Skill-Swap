@@ -1,5 +1,8 @@
 {
   "projects": {
-    "default": "skill-swap-63004"
-  }
+    "default": "skill-swap-63004",
+    "staging": "skill-swap-63004"
+  },
+  "targets": {},
+  "etags": {}
 }
