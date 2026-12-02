@@ -53,9 +53,11 @@ The profile's `skillsOffered` and `learningGoals` fields are arrays edited as co
    NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
    NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
    NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
+   NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=your_cloud_name
+   NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=your_unsigned_upload_preset
    ```
 
-   Copy values from Firebase Console → Project settings → General → Your apps. Use the values only, not the surrounding JavaScript object syntax, quotes, or commas. Do not commit `.env.local`. These are Firebase Web app settings, not service-account credentials.
+   Copy Firebase values from Firebase Console → Project settings → General → Your apps. For profile pictures, create an unsigned upload preset in Cloudinary and add its name and your Cloudinary cloud name. Restrict the preset to images and set the size limit to 5 MiB. These values are public configuration; never put a Cloudinary API secret in a `NEXT_PUBLIC_` variable. Do not commit `.env.local`. Firebase values are Web app settings, not service-account credentials.
 
 3. Ensure the Firebase CLI project in `.firebaserc` is the same project used by `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
 
