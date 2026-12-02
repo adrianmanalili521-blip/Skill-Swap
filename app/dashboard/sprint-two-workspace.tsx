@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { SkillSwapLogo } from "@/components/skill-swap-logo";
 import {
   addDoc,
@@ -33,6 +34,7 @@ type SwapRequestStatus = "pending" | "accepted" | "declined" | "cancelled" | "co
 
 interface UserProfile {
   displayName?: string;
+  photoURL?: string | null;
   bio?: string;
   role?: string;
   skillsOffered?: string[];
@@ -546,6 +548,10 @@ export default function SprintTwoWorkspace() {
   }, [user]);
 
   const userRole = profile?.role;
+
+  useEffect(() => {
+    if (userRole === "admin") router.replace("/admin");
+  }, [router, userRole]);
 
   useEffect(() => {
     if (!user || !userRole) return;
@@ -1065,7 +1071,10 @@ export default function SprintTwoWorkspace() {
   }
   const displayName = profile?.displayName || user.displayName || "there";
   const isAdmin = profile?.role === "admin";
-  const navigationItems: View[] = isAdmin ? ["discover", "profile"] : ["discover", "listings", "requests", "schedule", "analytics", "profile"];
+  if (isAdmin) {
+    return <main className="dashboard-loading" role="status"><span className="loading-indicator" /><span>Opening the admin portal</span></main>;
+  }
+  const navigationItems: View[] = ["discover", "listings", "requests", "schedule", "analytics", "profile"];
 
   return (
     <main className="dashboard-shell" data-theme={theme}>
@@ -1087,7 +1096,10 @@ export default function SprintTwoWorkspace() {
             </section>}
           </div>
           <button className="theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`} title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}><span aria-hidden="true">{theme === "light" ? "◐" : "☀"}</span></button>
-          <span className="dashboard-user-email">{user.email}</span>
+          <Link className="dashboard-account-link" href="/account" aria-label="Edit your profile">
+            <ProfileAvatar name={displayName} photoURL={profile?.photoURL ?? user.photoURL} className="profile-avatar dashboard-header-avatar" />
+            <span><strong>{displayName}</strong><small>Edit profile</small></span>
+          </Link>
           <button className="dashboard-signout" type="button" onClick={onSignOut} disabled={signingOut}>{signingOut ? "Signing out..." : "Sign out"}</button>
         </div>
       </header>
@@ -1332,7 +1344,7 @@ export default function SprintTwoWorkspace() {
           </> : !showEditor ? <div className="empty-state"><strong>Your first listing starts here.</strong><span>Share a skill you enjoy teaching and help someone take their next step.</span><button className="primary-action" type="button" onClick={() => setShowEditor(true)}>＋ Create a listing</button></div> : null}
         </section>}
 
-        {view === "profile" && <div className="profile-view-grid"><section className="profile-editor dashboard-card"><div className="dashboard-card-heading"><div><p className="dashboard-eyebrow">YOUR PROFILE</p><h2>A little about you</h2></div><span className="profile-avatar" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span></div>{loadingData ? <div className="profile-loading" role="status">Loading your profile...</div> : <form className="profile-form" onSubmit={saveProfile}><label className="dashboard-field"><span>Display name</span><input value={profile?.displayName ?? user.displayName ?? ""} readOnly /></label><label className="dashboard-field"><span>Bio</span><textarea value={bio} onChange={(event) => setBio(event.target.value)} maxLength={280} placeholder="What do you enjoy teaching or learning?" rows={4} /><small className="field-count">{bio.length}/280</small></label><label className="dashboard-field"><span>Skills you can teach <small>Separate with commas</small></span><input value={skillsText} onChange={(event) => setSkillsText(event.target.value)} placeholder="Guitar, Excel, Spanish" /></label><label className="dashboard-field"><span>Skills you want to learn <small>Separate with commas</small></span><input value={goalsText} onChange={(event) => setGoalsText(event.target.value)} placeholder="Pottery, public speaking" /></label><button className="primary-action profile-save" type="submit" disabled={saving || loadingData}>{saving ? "Saving..." : "Save profile"}</button></form>}</section><aside className="profile-summary"><div className="profile-summary-head"><span className="profile-avatar large" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span><h2>{displayName}</h2><p>{user.email}</p></div><div className="profile-summary-stats"><div><strong>{myListings.filter((item) => item.status === "active").length}</strong><span>Active listings</span></div><div><strong>{profile?.ratingCount ? profile.rating?.toFixed(1) ?? "0.0" : "New"}</strong><span>Community rating</span></div></div><div className="profile-summary-section"><p className="dashboard-eyebrow">SKILLS I OFFER</p><div className="profile-chips">{parseList(skillsText).length ? parseList(skillsText).map((skill) => <span key={skill}>{skill}</span>) : <p>Add a few skills to introduce yourself.</p>}</div></div><div className="profile-summary-section"><p className="dashboard-eyebrow">LOOKING TO LEARN</p><div className="profile-chips learning-chips">{parseList(goalsText).length ? parseList(goalsText).map((goal) => <span key={goal}>{goal}</span>) : <p>What would you like to learn next?</p>}</div></div></aside></div>}
+        {view === "profile" && <div className="profile-view-grid"><section className="profile-editor dashboard-card"><div className="dashboard-card-heading"><div><p className="dashboard-eyebrow">YOUR PROFILE</p><h2>A little about you</h2></div><ProfileAvatar name={displayName} photoURL={profile?.photoURL ?? user.photoURL} className="profile-avatar" /></div><p className="profile-account-edit"><Link href="/account">Edit your name or profile picture</Link></p>{loadingData ? <div className="profile-loading" role="status">Loading your profile...</div> : <form className="profile-form" onSubmit={saveProfile}><label className="dashboard-field"><span>Display name</span><input value={profile?.displayName ?? user.displayName ?? ""} readOnly /></label><label className="dashboard-field"><span>Bio</span><textarea value={bio} onChange={(event) => setBio(event.target.value)} maxLength={280} placeholder="What do you enjoy teaching or learning?" rows={4} /><small className="field-count">{bio.length}/280</small></label><label className="dashboard-field"><span>Skills you can teach <small>Separate with commas</small></span><input value={skillsText} onChange={(event) => setSkillsText(event.target.value)} placeholder="Guitar, Excel, Spanish" /></label><label className="dashboard-field"><span>Skills you want to learn <small>Separate with commas</small></span><input value={goalsText} onChange={(event) => setGoalsText(event.target.value)} placeholder="Pottery, public speaking" /></label><button className="primary-action profile-save" type="submit" disabled={saving || loadingData}>{saving ? "Saving..." : "Save profile"}</button></form>}</section><aside className="profile-summary"><div className="profile-summary-head"><ProfileAvatar name={displayName} photoURL={profile?.photoURL ?? user.photoURL} className="profile-avatar large" /><h2>{displayName}</h2><p>{user.email}</p></div><div className="profile-summary-stats"><div><strong>{myListings.filter((item) => item.status === "active").length}</strong><span>Active listings</span></div><div><strong>{profile?.ratingCount ? profile.rating?.toFixed(1) ?? "0.0" : "New"}</strong><span>Community rating</span></div></div><div className="profile-summary-section"><p className="dashboard-eyebrow">SKILLS I OFFER</p><div className="profile-chips">{parseList(skillsText).length ? parseList(skillsText).map((skill) => <span key={skill}>{skill}</span>) : <p>Add a few skills to introduce yourself.</p>}</div></div><div className="profile-summary-section"><p className="dashboard-eyebrow">LOOKING TO LEARN</p><div className="profile-chips learning-chips">{parseList(goalsText).length ? parseList(goalsText).map((goal) => <span key={goal}>{goal}</span>) : <p>What would you like to learn next?</p>}</div></div></aside></div>}
       </div>
     </main>
   );

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { SkillSwapLogo } from "@/components/skill-swap-logo";
 import {
   collection,
@@ -48,6 +49,7 @@ type TimeValue = { toMillis?: () => number };
 interface AdminUser {
   id: string;
   displayName?: string;
+  photoURL?: string | null;
   email?: string;
   role?: string;
   status?: AccountStatus;
@@ -1028,7 +1030,7 @@ export default function AdminDashboard() {
   const chartData = buckets;
   return <main className="dashboard-shell admin-shell" data-theme={theme}>
     <aside className="admin-sidebar">
-      <Link className="admin-brand" href="/dashboard"><SkillSwapLogo /></Link>
+      <Link className="admin-brand" href="/admin"><SkillSwapLogo /></Link>
       <p className="admin-sidebar-label">WORKSPACE</p>
       <nav className="admin-sidebar-nav" aria-label="Admin navigation">
         {navigation.map((item) => <button key={item.id} type="button"
@@ -1041,7 +1043,6 @@ export default function AdminDashboard() {
           {item.id === "verification" && pendingVerifications > 0 && <span className="admin-nav-count">{pendingVerifications}</span>}
         </button>)}
       </nav>
-      <Link className="admin-sidebar-back" href="/dashboard">← Member dashboard</Link>
     </aside>
 
     <section className="admin-content">
@@ -1061,10 +1062,10 @@ export default function AdminDashboard() {
           </button>
           <div className="admin-profile-control">
             <button type="button" className="admin-account" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}>
-              <span className="admin-avatar">{(user.displayName || user.email || "A").slice(0, 1).toUpperCase()}</span>
+              <ProfileAvatar name={user.displayName || user.email || "Administrator"} photoURL={user.photoURL} className="admin-avatar" />
               <span><strong>{user.displayName || "Administrator"}</strong><small>{user.email}</small></span>
             </button>
-            {profileMenuOpen && <div className="admin-profile-menu"><strong>{user.displayName || "Administrator"}</strong><small>{user.email}</small><button type="button" disabled={signingOut} onClick={() => void handleSignOut()}>{signingOut ? "Signing out…" : "Sign out"}</button></div>}
+            {profileMenuOpen && <div className="admin-profile-menu"><strong>{user.displayName || "Administrator"}</strong><small>{user.email}</small><Link href="/account" onClick={() => setProfileMenuOpen(false)}>Edit profile</Link><button type="button" disabled={signingOut} onClick={() => void handleSignOut()}>{signingOut ? "Signing out…" : "Sign out"}</button></div>}
           </div>
         </div>
       </header>
@@ -1160,7 +1161,7 @@ export default function AdminDashboard() {
               const status = member.status === "suspended" ? "suspended" : "active";
               const memberListings = listings.filter((listing) => listing.ownerId === member.id);
               const memberSwaps = swaps.filter((swap) => swap.fromUserId === member.id || swap.toUserId === member.id);
-              return <tr key={member.id}><td><div className="admin-member-cell"><span className="admin-avatar small">{(member.displayName || member.email || "U").slice(0, 1).toUpperCase()}</span><span><Link className="admin-member-profile-link" href={`/profile/${encodeURIComponent(member.id)}`}>{member.displayName || "Unnamed member"}</Link><small>{member.email || "No email"}</small><small><code>{member.id}</code></small>
+              return <tr key={member.id}><td><div className="admin-member-cell"><ProfileAvatar name={member.displayName || member.email || "Member"} photoURL={member.photoURL} className="admin-avatar small" /><span><Link className="admin-member-profile-link" href={`/profile/${encodeURIComponent(member.id)}`}>{member.displayName || "Unnamed member"}</Link><small>{member.email || "No email"}</small><small><code>{member.id}</code></small>
                 <details className="admin-user-details"><summary>View skills & swaps</summary><ul>
                   {memberListings.map((listing) => <li key={listing.id}>Skill: {listing.title || "Untitled"} · {listing.status ?? "active"}</li>)}
                   {memberSwaps.map((swap) => <li key={swap.id}>Swap: {listingById.get(swap.skillId)?.title || "Skill listing"} · {swap.status} · {formatDate(swap.createdAt)}</li>)}

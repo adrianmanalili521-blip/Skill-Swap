@@ -42,6 +42,8 @@ Document ID = Firebase Auth `uid` (keeps 1:1 lookup trivial, no extra query need
 | `createdAt` | timestamp | server timestamp |
 | `updatedAt` | timestamp | server timestamp |
 
+Members can update their display name, profile photo URL, bio, skills offered, and learning goals. Profile pictures are uploaded directly to Cloudinary using the configured unsigned upload preset, limited to JPEG, PNG, or WebP images up to 5 MiB, and the resulting secure URL is stored in `photoURL`.
+
 ---
 
 ## `skills/{skillId}`

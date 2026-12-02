@@ -80,7 +80,12 @@ service cloud.firestore {
                       isOwner(userId)
                       && isActiveUser()
                       && request.resource.data.diff(resource.data).affectedKeys()
-                        .hasOnly(['bio', 'skillsOffered', 'learningGoals', 'theme', 'updatedAt'])
+                        .hasOnly(['displayName', 'photoURL', 'bio', 'skillsOffered', 'learningGoals', 'theme', 'updatedAt'])
+                      && request.resource.data.displayName is string
+                      && request.resource.data.displayName.size() >= 2
+                      && request.resource.data.displayName.size() <= 100
+                      && (request.resource.data.photoURL is string || request.resource.data.photoURL == null)
+                      && (request.resource.data.photoURL == null || request.resource.data.photoURL.size() <= 2048)
                       && request.resource.data.bio is string
                       && request.resource.data.bio.size() <= 280
                       && request.resource.data.skillsOffered is list
