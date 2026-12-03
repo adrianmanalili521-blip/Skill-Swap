@@ -6,7 +6,8 @@ Skill Swap is a cashless community marketplace where people share what they can 
 
 - Firebase Authentication with email/password and Google sign-in.
 - Authenticated landing page at `/dashboard`; signed-out users are redirected to sign-in.
-- Editable member profiles with bios, skill tags, and learning goals.
+- Editable member profiles with display names, bios, skill tags, learning goals, and profile pictures.
+- Profile pictures upload directly to Cloudinary through an unsigned upload preset; the Cloudinary URL is saved to the user's Firestore profile.
 - Public member profile pages linked from skill listings.
 - Skill listing creation, editing, pausing, resuming, and deletion.
 - Skill discovery with keyword and category filters.
@@ -59,22 +60,34 @@ The profile's `skillsOffered` and `learningGoals` fields are arrays edited as co
 
    Copy Firebase values from Firebase Console → Project settings → General → Your apps. For profile pictures, create an unsigned upload preset in Cloudinary and add its name and your Cloudinary cloud name. Restrict the preset to images and set the size limit to 5 MiB. These values are public configuration; never put a Cloudinary API secret in a `NEXT_PUBLIC_` variable. Do not commit `.env.local`. Firebase values are Web app settings, not service-account credentials.
 
-3. Ensure the Firebase CLI project in `.firebaserc` is the same project used by `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
+3. Ensure the Firebase CLI project selected in `.firebaserc` is the same project used by `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
 
 4. In Firebase Console, enable Email/Password and, if desired, Google under Authentication → Sign-in method. For local Google sign-in, authorize `localhost` in Authentication settings.
 
 5. Create the `(default)` Firestore database. `firebase.json` specifies `nam5` (United States multi-region) for database creation. Firestore database location cannot be changed after creation.
 
-6. Log in to Firebase CLI and deploy Firestore rules/indexes, Storage rules, and Cloud Functions:
+6. Log in to Firebase CLI and deploy Firestore rules and indexes:
 
    ```bash
    npx firebase-tools login
-   npx firebase-tools deploy --only firestore:rules,firestore:indexes,storage,functions
+   npx firebase-tools deploy --only firestore:rules,firestore:indexes --project your_project_id
    ```
 
-   Wait for any new composite indexes to finish building before testing queries that need them.
+   Deploying Firestore rules separately avoids making this step depend on Firebase Storage being initialized. Wait for any new composite indexes to finish building before testing queries that need them.
 
-7. Start the development server:
+7. Firebase Storage is used for private identity documents, not profile pictures. To enable identity verification, initialize the default Storage bucket in Firebase Console first, then deploy its rules:
+
+   ```bash
+   npx firebase-tools deploy --only storage --project your_project_id
+   ```
+
+   If Storage is not set up, skip this step; profile picture uploads use Cloudinary. Cloud Functions v2 also require a Firebase billing plan that supports them. Deploy functions separately when ready:
+
+   ```bash
+   npx firebase-tools deploy --only functions --project your_project_id
+   ```
+
+8. Start the development server:
 
    ```bash
    npm run dev
@@ -82,18 +95,20 @@ The profile's `skillsOffered` and `learningGoals` fields are arrays edited as co
 
    Open [http://localhost:3000](http://localhost:3000).
 
-8. Configure Storage CORS to allow the app's origin if administrators cannot securely download evidence via Firebase Storage's authenticated `getBlob` API. Identity documents are never given public download URLs.
+9. Configure Storage CORS to allow the app's origin if administrators cannot securely download evidence via Firebase Storage's authenticated `getBlob` API. Identity documents are never given public download URLs.
 
    Existing users, skills, swaps, and reports need no migration. Existing users may lack the new backend-managed counters; backfill those fields from trusted historical data before treating the leaderboard as complete. On the admin Categories page, use **Import legacy** to backfill existing approved category requests into the managed category catalog; new approvals create catalog entries automatically.
 
 ## Authentication and Dashboard Flow
 
 - New users register from `/` with a display name, email, and password, or use Google sign-in.
-- On successful authentication, the app ensures a matching `users/{uid}` Firestore document exists, then routes to `/dashboard`.
-- The dashboard provides discovery, listing management, swap requests, and profile views. Discovery filters active listings by keyword or category and supports sorting and 12-item pages. Users can request a swap from a listing, view requests they sent or received, accept/decline incoming requests, and cancel pending outgoing requests. Accepted swaps support one-time date/time proposals with online or onsite details and private chat; either participant can mark completion and submit one review. Users can edit their bio, skill tags, and learning goals; the display name and email come from Firebase Authentication.
+- On successful authentication, the app ensures a matching `users/{uid}` Firestore document exists. Members go to `/dashboard`; administrators are routed to `/admin`.
+- The dashboard provides discovery, listing management, swap requests, analytics, scheduling, and profile views. Discovery filters active listings by keyword or category and supports sorting and 12-item pages. Users can request a swap from a listing, view requests they sent or received, accept/decline incoming requests, and cancel pending outgoing requests. Accepted swaps support one-time date/time proposals with online or onsite details and private chat; either participant can mark completion and submit one review.
+- Users can open `/account` from the account control in the header to edit their display name, bio, skill tags, learning goals, and profile picture. Display names are synchronized with Firebase Authentication. Profile photos are uploaded to Cloudinary; add the cloud name and unsigned upload preset to `.env.local` before using this feature.
 - Identity documents are held in a private Storage path, readable only by the owner and an active admin. Administrators decide from `/admin` and the app deletes the evidence after review. Configure and publish the Storage rules before enabling uploads. Establish your retention and privacy policy before production use.
 - Listing owners can create, edit, pause, resume, and delete their skill listings. Selecting an owner opens their public profile.
 - Theme preference is stored locally and, when signed in, synced to `users/{uid}.theme`.
+- Administrators do not use member discovery; signed-in admins are routed to the dedicated `/admin` operations portal.
 - Direct visits to `/admin` are verified by a server route using the Firebase ID token and signed-in user's Firestore role; Firestore Security Rules separately enforce authorization for every privileged read and write.
 - The first administrator must be bootstrapped by a trusted project owner in Firebase Console by setting `users/{uid}.role` to `admin` and `status` to `active`. Other active administrators can grant or remove administrator roles for other accounts; those changes are logged.
 - Member reports are available from public member profiles and skill discovery cards. Reports, custom categories, and administrator actions use the `reports`, `categories`, and `adminActivityLogs` collections documented in `firestore-schema.md`.
@@ -104,21 +119,35 @@ If signup succeeds but the profile write fails, the Auth account may still exist
 ## Project Layout
 
 - `app/page.tsx` — sign-in and registration screen.
-- `app/dashboard/page.tsx` — authenticated dashboard and profile editor.
+- `app/dashboard/page.tsx` and `app/dashboard/sprint-two-workspace.tsx` — authenticated member dashboard.
+- `app/account/page.tsx` — account settings and profile editing.
+- `app/admin/page.tsx` and `app/admin/admin-dashboard.tsx` — protected administrator portal.
+- `app/profile/[userId]/page.tsx` — public member profile.
+- `app/report/[targetType]/[targetId]/page.tsx` — member/listing report form.
+- `app/api/admin/verify/route.ts` — server-side administrator role verification.
+- `components/profile-avatar.tsx` — shared profile photo/initial avatar.
 - `lib/auth-context.tsx` — Firebase Auth context and initial user profile creation.
 - `lib/firebase.ts` — Firebase client initialization.
 - `lib/auth-errors.ts` — user-facing Firebase error messages.
-- `firestore-schema.md` — planned Firestore collections and fields.
+- `lib/theme-context.tsx` — theme preference and synchronization.
+- `firestore-schema.md` — Firestore collections, fields, and data-flow notes.
 - `firestore.rules` — Firestore access rules.
-- `firestore.indexes.json` — composite indexes for planned queries.
+- `firestore.indexes.json` — composite indexes for application queries.
 - `storage.rules` — private identity-document access and upload restrictions.
-- `functions/src/index.ts` — idempotent request, exchange, and rating aggregates.
+- `functions/src/index.ts` — trusted request, exchange, and rating aggregates.
+- `functions/package.json` — separate Cloud Functions dependencies and build script.
 
 ## Development Checks
+
+Run from the repository root:
 
 ```bash
 npm run lint
 npm run build
 ```
 
-The repository-wide lint command currently reports existing issues in `lib/firebase.ts` (CommonJS `require`) and `lib/theme-context.tsx` (synchronous state updates in an effect). Changed application and function source files can be checked with `npx eslint app/dashboard/sprint-two-workspace.tsx app/dashboard/enhancement-panels.tsx app/admin/admin-dashboard.tsx 'app/profile/[userId]/page.tsx' lib/auth-context.tsx functions/src/index.ts`.
+Build Firebase Functions separately when their source changes:
+
+```bash
+npm --prefix functions run build
+```
