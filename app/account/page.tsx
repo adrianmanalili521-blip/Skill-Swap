@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 import { auth, db } from "@/lib/firebase";
 import { useTheme } from "@/lib/theme-context";
+import { IMAGE_UPLOAD_TYPES, MAX_IMAGE_UPLOAD_BYTES, uploadImageToCloudinary } from "@/lib/cloudinary";
 
 interface AccountProfile {
   displayName?: string;
@@ -20,9 +21,6 @@ interface AccountProfile {
   learningGoals?: string[];
   role?: string;
 }
-
-const MAX_PROFILE_PICTURE_SIZE = 5 * 1024 * 1024;
-const PROFILE_PICTURE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function parseList(value: string) {
   return value.split(",").map((item) => item.trim()).filter(Boolean);
@@ -83,13 +81,13 @@ export default function AccountPage() {
       setPhotoFile(null);
       return;
     }
-    if (!PROFILE_PICTURE_TYPES.includes(file.type)) {
+    if (!IMAGE_UPLOAD_TYPES.some((type) => type === file.type)) {
       setPhotoFile(null);
       setError("Choose a JPEG, PNG, or WebP image.");
       event.currentTarget.value = "";
       return;
     }
-    if (file.size === 0 || file.size > MAX_PROFILE_PICTURE_SIZE) {
+    if (file.size === 0 || file.size > MAX_IMAGE_UPLOAD_BYTES) {
       setPhotoFile(null);
       setError("Choose an image smaller than 5 MB.");
       event.currentTarget.value = "";
@@ -120,29 +118,7 @@ export default function AccountPage() {
     try {
       let photoURL = profile.photoURL ?? user.photoURL;
       if (photoFile) {
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-        if (!cloudName || !uploadPreset) {
-          throw new Error("Add the Cloudinary cloud name and unsigned upload preset to .env.local.");
-        }
-
-        const uploadData = new FormData();
-        uploadData.set("file", photoFile);
-        uploadData.set("upload_preset", uploadPreset);
-        const uploadResponse = await fetch(
-          `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
-          { method: "POST", body: uploadData },
-        );
-        const uploadResult: unknown = await uploadResponse.json();
-        const uploadedPhotoURL = typeof uploadResult === "object" && uploadResult !== null
-          && "secure_url" in uploadResult && typeof uploadResult.secure_url === "string"
-          ? uploadResult.secure_url : null;
-        const cloudinaryError = typeof uploadResult === "object" && uploadResult !== null
-          && "error" in uploadResult && typeof uploadResult.error === "object" && uploadResult.error !== null
-          && "message" in uploadResult.error && typeof uploadResult.error.message === "string"
-          ? uploadResult.error.message : "Cloudinary could not upload this picture.";
-        if (!uploadResponse.ok || !uploadedPhotoURL) throw new Error(cloudinaryError);
-        photoURL = uploadedPhotoURL;
+        photoURL = await uploadImageToCloudinary(photoFile);
       }
 
       await updateDoc(doc(db, "users", user.uid), {

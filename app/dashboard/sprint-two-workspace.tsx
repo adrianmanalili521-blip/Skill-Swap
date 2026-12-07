@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SkillListingImage } from "@/components/skill-listing-image";
 import { SkillSwapLogo } from "@/components/skill-swap-logo";
 import {
   addDoc,
@@ -27,6 +28,7 @@ import { useTheme } from "@/lib/theme-context";
 import { getRecentMonths, timestampMonthKey } from "@/lib/analytics";
 import { CommunityRankings, ExchangeWorkspace, IdVerificationForm } from "./enhancement-panels";
 import { DEFAULT_SKILL_DURATION_MINUTES } from "@/lib/skill-listing-format";
+import { IMAGE_UPLOAD_TYPES, MAX_IMAGE_UPLOAD_BYTES, uploadImageToCloudinary } from "@/lib/cloudinary";
 
 type View = "discover" | "listings" | "requests" | "schedule" | "analytics" | "profile";
 type SkillLevel = "beginner" | "intermediate" | "advanced";
@@ -54,6 +56,7 @@ interface SkillListing {
   title: string;
   description: string;
   category: string;
+  imageURL?: string | null;
   level: SkillLevel;
   tags: string[];
   status: "active" | "paused" | "removed";
@@ -829,25 +832,40 @@ export default function SprintTwoWorkspace() {
     event.preventDefault();
     if (!user || profile?.role === "admin") return;
     const form = new FormData(event.currentTarget);
+    const selectedFile = form.get("coverImage");
+    const coverFile = selectedFile instanceof File && selectedFile.name ? selectedFile : null;
+    if (coverFile && !IMAGE_UPLOAD_TYPES.some((type) => type === coverFile.type)) {
+      setError("Choose a JPEG, PNG, or WebP listing image.");
+      return;
+    }
+    if (coverFile && (coverFile.size === 0 || coverFile.size > MAX_IMAGE_UPLOAD_BYTES)) {
+      setError("Choose a listing image up to 5 MiB.");
+      return;
+    }
     const durationMinutes = Number(form.get("durationMinutes"));
     if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480) {
       setError("Session duration must be a whole number between 15 and 480 minutes.");
       return;
     }
-    const data = {
-      ownerId: user.uid,
-      ownerName: profile?.displayName || user.displayName || "Skill Swap member",
-      title: String(form.get("title") ?? "").trim(),
-      description: String(form.get("description") ?? "").trim(),
-      category: String(form.get("category") ?? "Other"),
-      level: String(form.get("level") ?? "beginner") as SkillLevel,
-      tags: parseList(String(form.get("tags") ?? "")),
-      status: editing?.status ?? "active",
-      durationMinutes,
-      updatedAt: serverTimestamp(),
-    };
+    const removeCover = form.get("removeCoverImage") === "on";
     setSaving(true); setError(null);
     try {
+      const imageURL = coverFile
+        ? await uploadImageToCloudinary(coverFile)
+        : removeCover ? null : editing?.imageURL ?? null;
+      const data = {
+        ownerId: user.uid,
+        ownerName: profile?.displayName || user.displayName || "Skill Swap member",
+        title: String(form.get("title") ?? "").trim(),
+        description: String(form.get("description") ?? "").trim(),
+        category: String(form.get("category") ?? "Other"),
+        imageURL,
+        level: String(form.get("level") ?? "beginner") as SkillLevel,
+        tags: parseList(String(form.get("tags") ?? "")),
+        status: editing?.status ?? "active",
+        durationMinutes,
+        updatedAt: serverTimestamp(),
+      };
       if (editing) {
         await updateDoc(doc(db, "skills", editing.id), data);
         setListings((current) => current.map((item) => item.id === editing.id ? { ...item, ...data } : item));
@@ -1067,11 +1085,13 @@ export default function SprintTwoWorkspace() {
   const navigationItems: View[] = ["discover", "listings", "requests", "schedule", "analytics", "profile"];
 
   return (
-    <main className="dashboard-shell" data-theme={theme}>
+    <main className="dashboard-shell dashboard-nav-shell" data-theme={theme}>
       <header className="dashboard-header">
         <Link className="dashboard-brand" href="/dashboard"><SkillSwapLogo /></Link>
         <nav className="dashboard-nav" aria-label="Main navigation">
           {navigationItems.map((item) => <button key={item} className={view === item ? "dashboard-nav-item active" : "dashboard-nav-item"} type="button" onClick={() => { setView(item); setNotice(null); }}>{item === "listings" ? "My listings" : item === "requests" ? "Swap requests" : item === "schedule" ? "Schedule" : item === "analytics" ? "Analytics" : item === "discover" ? "Discover" : "Profile"}</button>)}
+          <Link className="dashboard-nav-item" href="/rankings">Rankings</Link>
+          <Link className="dashboard-nav-item" href="/subscription">Plans</Link>
           {isAdmin && <Link className="dashboard-nav-item admin-nav-link" href="/admin">Admin panel</Link>}
         </nav>
         <div className="dashboard-header-actions">
@@ -1116,6 +1136,7 @@ export default function SprintTwoWorkspace() {
               const requestFormOpen = requestFormFor === listing.id;
               const listingStatus = listingAvailabilityStatus(listing, ongoingListingIds);
               return <article className="skill-card" key={listing.id} style={{ animationDelay: `${Math.min(index * 45, 270)}ms` }}>
+                <SkillListingImage category={listing.category} title={listing.title} imageURL={listing.imageURL} />
                 <div className="skill-card-topline"><span className="skill-category">{listing.category}</span><span className="skill-level">{listing.level}</span></div>
                 <h3>{listing.title}</h3>
                 <p className="skill-description">{listing.description || "This member is happy to share what they know."}</p>
@@ -1310,12 +1331,13 @@ export default function SprintTwoWorkspace() {
         </section>}
 
         {view === "listings" && !isAdmin && <section aria-label="Manage your skill listings"><div className="section-toolbar"><div><h2>Your listings</h2><p>{myListings.length} total · {myListings.filter((item) => item.status === "active").length} active</p></div><div className="admin-row-actions"><label className="category-filter"><span className="visually-hidden">Sort your listings</span><select value={listingSort} onChange={(event) => { setListingSort(event.target.value as typeof listingSort); setListingPage(0); }}><option value="newest">Latest first</option><option value="oldest">Oldest first</option></select></label>{!showEditor && <button className="primary-action" type="button" onClick={() => { setEditing(null); setShowEditor(true); }}>＋ New listing</button>}</div></div>
-          {showEditor && <form className="skill-editor" onSubmit={saveListing}><div className="editor-heading"><div><p className="dashboard-eyebrow">{editing ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editing ? "Refine your offer" : "What can you teach?"}</h2></div><button className="icon-button" type="button" onClick={() => { setShowEditor(false); setEditing(null); }} aria-label="Close listing form">×</button></div><div className="editor-grid"><label className="dashboard-field"><span>Skill title</span><input name="title" defaultValue={editing?.title ?? ""} maxLength={70} placeholder="e.g. Beginner watercolor techniques" required /></label><label className="dashboard-field"><span>Category</span><select name="category" defaultValue={editing?.category ?? categories[0]}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label><label className="dashboard-field"><span>Experience level</span><select name="level" defaultValue={editing?.level ?? "beginner"}><option value="beginner">Beginner friendly</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label><label className="dashboard-field"><span>Duration <small>Minutes per session</small></span><input name="durationMinutes" type="number" min={15} max={480} step={1} defaultValue={listingDuration(editing ?? undefined)} required /></label><label className="dashboard-field"><span>Tags <small>Separate with commas</small></span><input name="tags" defaultValue={editing?.tags.join(", ") ?? ""} placeholder="remote, materials included" /></label><label className="dashboard-field editor-description"><span>Description</span><textarea name="description" defaultValue={editing?.description ?? ""} maxLength={500} placeholder="What will someone learn? What should they bring?" rows={4} /></label></div><div className="editor-actions"><button className="secondary-action" type="button" onClick={() => { setShowEditor(false); setEditing(null); }}>Cancel</button><button className="primary-action" type="submit" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Publish listing"}</button></div></form>}
+          {showEditor && <form className="skill-editor" onSubmit={saveListing}><div className="editor-heading"><div><p className="dashboard-eyebrow">{editing ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editing ? "Refine your offer" : "What can you teach?"}</h2></div><button className="icon-button" type="button" onClick={() => { setShowEditor(false); setEditing(null); }} aria-label="Close listing form">×</button></div><div className="editor-grid"><label className="dashboard-field"><span>Skill title</span><input name="title" defaultValue={editing?.title ?? ""} maxLength={70} placeholder="e.g. Beginner watercolor techniques" required /></label><label className="dashboard-field"><span>Category</span><select name="category" defaultValue={editing?.category ?? categories[0]}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label><label className="dashboard-field"><span>Experience level</span><select name="level" defaultValue={editing?.level ?? "beginner"}><option value="beginner">Beginner friendly</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label><label className="dashboard-field"><span>Duration <small>Minutes per session</small></span><input name="durationMinutes" type="number" min={15} max={480} step={1} defaultValue={listingDuration(editing ?? undefined)} required /></label><label className="dashboard-field"><span>Tags <small>Separate with commas</small></span><input name="tags" defaultValue={editing?.tags.join(", ") ?? ""} placeholder="remote, materials included" /></label><label className="dashboard-field editor-description"><span>Description</span><textarea name="description" defaultValue={editing?.description ?? ""} maxLength={500} placeholder="What will someone learn? What should they bring?" rows={4} /></label><div className="dashboard-field listing-image-upload"><label htmlFor="listing-cover-image">Cover image <small>Optional · JPG, PNG, WebP · up to 5 MiB</small></label><input id="listing-cover-image" name="coverImage" type="file" accept="image/jpeg,image/png,image/webp" />{editing?.imageURL && <label className="listing-image-remove"><input name="removeCoverImage" type="checkbox" /> Use category artwork instead</label>}</div></div><div className="editor-actions"><button className="secondary-action" type="button" onClick={() => { setShowEditor(false); setEditing(null); }}>Cancel</button><button className="primary-action" type="submit" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Publish listing"}</button></div></form>}
           {loadingData ? <div className="empty-state">Loading your listings...</div> : myListings.length ? <>
             <div className="managed-listings">{visibleMyListings.map((listing) => {
               const availabilityStatus = listingAvailabilityStatus(listing, ongoingListingIds);
               const statusClass = availabilityStatus === "Ongoing swap" ? "ongoing" : listing.status;
               return <article className="managed-listing" key={listing.id}>
+                <SkillListingImage category={listing.category} title={listing.title} imageURL={listing.imageURL} />
                 <div className="managed-listing-copy">
                   <span className={`status-dot ${statusClass}`} />
                   <span className="managed-category">{listing.category} · {availabilityStatus}</span>
