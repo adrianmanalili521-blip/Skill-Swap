@@ -26,7 +26,7 @@ import { db } from "@/lib/firebase";
 import { useTheme } from "@/lib/theme-context";
 import { getRecentMonths, timestampMonthKey } from "@/lib/analytics";
 import { CommunityRankings, ExchangeWorkspace, IdVerificationForm } from "./enhancement-panels";
-import { DEFAULT_SKILL_DURATION_MINUTES, formatSkillPrice, SKILL_PRICE_CURRENCY } from "@/lib/skill-listing-format";
+import { DEFAULT_SKILL_DURATION_MINUTES } from "@/lib/skill-listing-format";
 
 type View = "discover" | "listings" | "requests" | "schedule" | "analytics" | "profile";
 type SkillLevel = "beginner" | "intermediate" | "advanced";
@@ -58,8 +58,6 @@ interface SkillListing {
   tags: string[];
   status: "active" | "paused" | "removed";
   durationMinutes?: number;
-  price?: number | null;
-  priceCurrency?: string;
   requestCount?: number;
   createdAt?: { toMillis?: () => number };
 }
@@ -832,14 +830,8 @@ export default function SprintTwoWorkspace() {
     if (!user || profile?.role === "admin") return;
     const form = new FormData(event.currentTarget);
     const durationMinutes = Number(form.get("durationMinutes"));
-    const priceValue = String(form.get("price") ?? "").trim();
-    const price = priceValue ? Number(priceValue) : null;
     if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480) {
       setError("Session duration must be a whole number between 15 and 480 minutes.");
-      return;
-    }
-    if (price !== null && (!Number.isFinite(price) || price < 0)) {
-      setError("Price must be a valid amount greater than or equal to ₱0.");
       return;
     }
     const data = {
@@ -852,8 +844,6 @@ export default function SprintTwoWorkspace() {
       tags: parseList(String(form.get("tags") ?? "")),
       status: editing?.status ?? "active",
       durationMinutes,
-      price,
-      priceCurrency: SKILL_PRICE_CURRENCY,
       updatedAt: serverTimestamp(),
     };
     setSaving(true); setError(null);
@@ -1129,7 +1119,7 @@ export default function SprintTwoWorkspace() {
                 <div className="skill-card-topline"><span className="skill-category">{listing.category}</span><span className="skill-level">{listing.level}</span></div>
                 <h3>{listing.title}</h3>
                 <p className="skill-description">{listing.description || "This member is happy to share what they know."}</p>
-                <p className="skill-listing-meta">{listingDuration(listing)} minutes · {formatSkillPrice(listing.price)}</p>
+                <p className="skill-listing-meta">{listingDuration(listing)} minutes</p>
                 {listing.tags.length > 0 && <div className="skill-tags">{listing.tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}</div>}
                 <div className="skill-card-footer">
                   <Link href={`/profile/${listing.ownerId}`} className="listing-owner">
@@ -1320,7 +1310,7 @@ export default function SprintTwoWorkspace() {
         </section>}
 
         {view === "listings" && !isAdmin && <section aria-label="Manage your skill listings"><div className="section-toolbar"><div><h2>Your listings</h2><p>{myListings.length} total · {myListings.filter((item) => item.status === "active").length} active</p></div><div className="admin-row-actions"><label className="category-filter"><span className="visually-hidden">Sort your listings</span><select value={listingSort} onChange={(event) => { setListingSort(event.target.value as typeof listingSort); setListingPage(0); }}><option value="newest">Latest first</option><option value="oldest">Oldest first</option></select></label>{!showEditor && <button className="primary-action" type="button" onClick={() => { setEditing(null); setShowEditor(true); }}>＋ New listing</button>}</div></div>
-          {showEditor && <form className="skill-editor" onSubmit={saveListing}><div className="editor-heading"><div><p className="dashboard-eyebrow">{editing ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editing ? "Refine your offer" : "What can you teach?"}</h2></div><button className="icon-button" type="button" onClick={() => { setShowEditor(false); setEditing(null); }} aria-label="Close listing form">×</button></div><div className="editor-grid"><label className="dashboard-field"><span>Skill title</span><input name="title" defaultValue={editing?.title ?? ""} maxLength={70} placeholder="e.g. Beginner watercolor techniques" required /></label><label className="dashboard-field"><span>Category</span><select name="category" defaultValue={editing?.category ?? categories[0]}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label><label className="dashboard-field"><span>Experience level</span><select name="level" defaultValue={editing?.level ?? "beginner"}><option value="beginner">Beginner friendly</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label><label className="dashboard-field"><span>Duration <small>Minutes per session</small></span><input name="durationMinutes" type="number" min={15} max={480} step={1} defaultValue={listingDuration(editing ?? undefined)} required /></label><label className="dashboard-field"><span>Price <small>Optional · PHP</small></span><input name="price" type="number" min={0} step="0.01" defaultValue={editing?.price ?? ""} placeholder="Leave blank if not set" /></label><label className="dashboard-field"><span>Tags <small>Separate with commas</small></span><input name="tags" defaultValue={editing?.tags.join(", ") ?? ""} placeholder="remote, materials included" /></label><label className="dashboard-field editor-description"><span>Description</span><textarea name="description" defaultValue={editing?.description ?? ""} maxLength={500} placeholder="What will someone learn? What should they bring?" rows={4} /></label></div><div className="editor-actions"><button className="secondary-action" type="button" onClick={() => { setShowEditor(false); setEditing(null); }}>Cancel</button><button className="primary-action" type="submit" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Publish listing"}</button></div></form>}
+          {showEditor && <form className="skill-editor" onSubmit={saveListing}><div className="editor-heading"><div><p className="dashboard-eyebrow">{editing ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editing ? "Refine your offer" : "What can you teach?"}</h2></div><button className="icon-button" type="button" onClick={() => { setShowEditor(false); setEditing(null); }} aria-label="Close listing form">×</button></div><div className="editor-grid"><label className="dashboard-field"><span>Skill title</span><input name="title" defaultValue={editing?.title ?? ""} maxLength={70} placeholder="e.g. Beginner watercolor techniques" required /></label><label className="dashboard-field"><span>Category</span><select name="category" defaultValue={editing?.category ?? categories[0]}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label><label className="dashboard-field"><span>Experience level</span><select name="level" defaultValue={editing?.level ?? "beginner"}><option value="beginner">Beginner friendly</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label><label className="dashboard-field"><span>Duration <small>Minutes per session</small></span><input name="durationMinutes" type="number" min={15} max={480} step={1} defaultValue={listingDuration(editing ?? undefined)} required /></label><label className="dashboard-field"><span>Tags <small>Separate with commas</small></span><input name="tags" defaultValue={editing?.tags.join(", ") ?? ""} placeholder="remote, materials included" /></label><label className="dashboard-field editor-description"><span>Description</span><textarea name="description" defaultValue={editing?.description ?? ""} maxLength={500} placeholder="What will someone learn? What should they bring?" rows={4} /></label></div><div className="editor-actions"><button className="secondary-action" type="button" onClick={() => { setShowEditor(false); setEditing(null); }}>Cancel</button><button className="primary-action" type="submit" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Publish listing"}</button></div></form>}
           {loadingData ? <div className="empty-state">Loading your listings...</div> : myListings.length ? <>
             <div className="managed-listings">{visibleMyListings.map((listing) => {
               const availabilityStatus = listingAvailabilityStatus(listing, ongoingListingIds);
@@ -1331,7 +1321,7 @@ export default function SprintTwoWorkspace() {
                   <span className="managed-category">{listing.category} · {availabilityStatus}</span>
                   <h3>{listing.title}</h3>
                   <p>{listing.description || "No description added."}</p>
-                  <p className="skill-listing-meta">{listingDuration(listing)} minutes · {formatSkillPrice(listing.price)}</p>
+                  <p className="skill-listing-meta">{listingDuration(listing)} minutes</p>
                 </div>
                 <div className="managed-listing-actions">
                   <button className="text-action" type="button" onClick={() => { setEditing(listing); setShowEditor(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</button>
