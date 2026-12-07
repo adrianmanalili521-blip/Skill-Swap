@@ -44,6 +44,12 @@ Document ID = Firebase Auth `uid` (keeps 1:1 lookup trivial, no extra query need
 
 Members can update their display name, profile photo URL, bio, skills offered, and learning goals. Profile pictures are uploaded directly to Cloudinary using the configured unsigned upload preset, limited to JPEG, PNG, or WebP images up to 5 MiB, and the resulting secure URL is stored in `photoURL`.
 
+## Membership tiers and profile boosting
+
+The `/subscription` page shows proposed membership tiers only. The `/rankings` page displays the live community leaderboard and a preview of paid profile boosting. Neither page accepts payment or writes subscription, checkout, or boost records to Firestore. Membership tiers do not restrict current features, and paid promotion does not affect community rank.
+
+The leaderboard uses the backend-managed `completedExchangeCount` and `rating` fields on `users/{userId}`. Profile boosting is not active; no boost fields or collection are currently used.
+
 ---
 
 ## `skills/{skillId}`
@@ -60,6 +66,7 @@ Auto-ID document. One doc per skill listing a user offers.
 | `tags` | array\<string\> | for search/filter |
 | `status` | `"active"` \| `"paused"` \| `"removed"` | admin moderation flips to `"removed"` |
 | `durationMinutes` | integer (15–480) | Length of one listing's session; legacy listings default to 60 minutes |
+| `imageURL` | string \| null | Optional Cloudinary cover image; omitted or null listings use original category artwork |
 | `requestCount` | number | lifetime request count, incremented by a trusted Cloud Function |
 | `createdAt` | timestamp | |
 | `updatedAt` | timestamp | |
@@ -67,6 +74,8 @@ Auto-ID document. One doc per skill listing a user offers.
 **Indexes needed:** `category + createdAt`, `status + createdAt` (see `firestore.indexes.json`). Discovery supports client-side keyword filtering, sorting, and 12-item pages over currently loaded active listings.
 
 Members create and manage their own skill listings. Admins can pause, remove, and restore listings from `/admin`, but cannot create or swap skills. Removed listings are soft-moderated by changing `status` to `"removed"`; their documents are retained.
+
+Listing cover images use the existing Cloudinary unsigned upload preset and the profile-picture limits: JPEG, PNG, or WebP, up to 5 MiB. Firestore rules only accept HTTPS image URLs from Cloudinary's image delivery endpoint.
 
 ---
 
