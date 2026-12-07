@@ -34,6 +34,13 @@ service cloud.firestore {
       return value is int && value >= 15 && value <= 480;
     }
 
+    function validSkillImage(value) {
+      return value == null
+        || (value is string
+          && value.size() <= 2048
+          && value.matches('https://res[.]cloudinary[.]com/[^/]+/image/upload/.*'));
+    }
+
     // ---------- users/{userId} ----------
     // Profile info is readable by active signed-in users (needed for
     // browsing skills/listings and seeing who posted them).
@@ -135,9 +142,8 @@ service cloud.firestore {
     }
 
     // ---------- skills/{skillId} ----------
-    // Active signed-in users can browse skill listings and discovery results.
-    // Only the owner can create/edit/delete their own listing; admins can
-    // moderate (e.g. take down inappropriate content) via update/delete.
+    // Active signed-in users can browse listings. Owners manage their own;
+    // admins moderate listing state and categories.
     match /skills/{skillId} {
       allow read: if isActiveUser();
       allow create: if isActiveUser()
@@ -145,7 +151,7 @@ service cloud.firestore {
                     && request.resource.data.keys().hasOnly([
                       'ownerId', 'ownerName', 'title', 'description', 'category',
                       'level', 'tags', 'status', 'requestCount', 'durationMinutes',
-                      'price', 'priceCurrency', 'createdAt', 'updatedAt'
+                      'imageURL', 'createdAt', 'updatedAt'
                     ])
                     && request.resource.data.ownerId == request.auth.uid
                     && request.resource.data.ownerName is string
@@ -164,18 +170,17 @@ service cloud.firestore {
                     && request.resource.data.status == 'active'
                     && request.resource.data.requestCount == 0
                     && validSkillDuration(request.resource.data.durationMinutes)
-                    && (request.resource.data.price == null
-                      || (request.resource.data.price is number && request.resource.data.price >= 0))
-                    && request.resource.data.priceCurrency == 'PHP'
+                    && validSkillImage(request.resource.data.get('imageURL', null))
                     && request.resource.data.createdAt is timestamp
                     && request.resource.data.updatedAt is timestamp;
       allow update: if (isOwner(resource.data.ownerId)
                && isActiveUser()
                && !isAdmin()
                && request.resource.data.ownerId == resource.data.ownerId
+               && resource.data.status in ['active', 'paused']
                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                  'ownerName', 'title', 'description', 'category', 'level', 'tags',
-                 'status', 'durationMinutes', 'price', 'priceCurrency', 'updatedAt'
+                 'status', 'durationMinutes', 'imageURL', 'updatedAt'
                ])
                && request.resource.data.ownerName is string
                && request.resource.data.ownerName.size() <= 100
@@ -192,11 +197,7 @@ service cloud.firestore {
                && request.resource.data.tags.size() <= 20
                && (!('durationMinutes' in request.resource.data)
                  || validSkillDuration(request.resource.data.durationMinutes))
-               && (!('price' in request.resource.data)
-                 || request.resource.data.price == null
-                 || (request.resource.data.price is number && request.resource.data.price >= 0))
-               && (!('priceCurrency' in request.resource.data)
-                 || request.resource.data.priceCurrency == 'PHP')
+               && validSkillImage(request.resource.data.get('imageURL', null))
                && request.resource.data.status in ['active', 'paused']
                && request.resource.data.updatedAt is timestamp)
             || (
