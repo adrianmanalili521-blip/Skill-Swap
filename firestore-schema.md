@@ -60,8 +60,6 @@ Auto-ID document. One doc per skill listing a user offers.
 | `tags` | array\<string\> | for search/filter |
 | `status` | `"active"` \| `"paused"` \| `"removed"` | admin moderation flips to `"removed"` |
 | `durationMinutes` | integer (15–480) | Length of one listing's session; legacy listings default to 60 minutes |
-| `price` | number \| null | Optional informational amount in PHP; must be at least 0; null means not set |
-| `priceCurrency` | `"PHP"` | Platform currency for any displayed listing price; no payment is processed |
 | `requestCount` | number | lifetime request count, incremented by a trusted Cloud Function |
 | `createdAt` | timestamp | |
 | `updatedAt` | timestamp | |
