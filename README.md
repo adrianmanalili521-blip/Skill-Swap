@@ -62,6 +62,8 @@ The profile's `skillsOffered` and `learningGoals` fields are arrays edited as co
 
    Copy Firebase values from Firebase Console → Project settings → General → Your apps. For profile pictures and optional listing covers, create an unsigned upload preset in Cloudinary and add its name and your Cloudinary cloud name. Restrict the preset to images and set the size limit to 5 MiB. These values are public configuration; never put a Cloudinary API secret in a `NEXT_PUBLIC_` variable. Do not commit `.env.local`. Firebase values are Web app settings, not service-account credentials.
 
+   For a Vercel deployment, add `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` and `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` under Project Settings → Environment Variables for the environments you deploy (Production, Preview, or Development), then redeploy. `NEXT_PUBLIC_` values are included in the client bundle at build time.
+
 3. Ensure the Firebase CLI project selected in `.firebaserc` is the same project used by `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
 
 4. In Firebase Console, enable Email/Password and, if desired, Google under Authentication → Sign-in method. For local Google sign-in, authorize `localhost` in Authentication settings.

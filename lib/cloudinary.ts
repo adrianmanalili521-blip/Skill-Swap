@@ -12,7 +12,9 @@ export async function uploadImageToCloudinary(file: File): Promise<string> {
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
   if (!cloudName || !uploadPreset) {
-    throw new Error("Add the Cloudinary cloud name and unsigned upload preset to .env.local.");
+    throw new Error(
+      "Cloudinary upload is not configured. Set NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME and NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in Vercel Project Settings → Environment Variables, then redeploy.",
+    );
   }
 
   const uploadData = new FormData();
